@@ -114,12 +114,16 @@ class LiquidGlassSurface extends StatelessWidget {
     assert(materialOpacity >= 0 && materialOpacity <= 1);
     final dark = Theme.brightnessOf(context) == Brightness.dark;
     final highContrast = MediaQuery.maybeHighContrastOf(context) ?? false;
+    // iOS 26 Liquid Glass is far clearer than the Android-style recreation:
+    // the backdrop must stay legible through the sheet. Keep a light neutral
+    // veil only for label contrast.
+    final ios = Theme.of(context).platform == TargetPlatform.iOS;
     final tint = dark ? const Color(0xFF101010) : const Color(0xFFFAFAFA);
-    final opacity = dark ? 0.43 : 0.4;
+    final opacity = ios ? (dark ? 0.2 : 0.18) : (dark ? 0.43 : 0.4);
     // A neutral veil preserves the backdrop hue while giving controls contrast.
     final alpha =
         (opacity * intensity * materialOpacity * (highContrast ? 1.16 : 1.0))
-            .clamp(0.0, 0.52);
+            .clamp(0.0, ios ? 0.42 : 0.52);
     return tint.withValues(alpha: alpha);
   }
 
@@ -398,6 +402,7 @@ class LiquidGlassSurface extends StatelessWidget {
       intensity: intensity,
       highContrast: highContrast,
       effectsEnabled: effectsEnabled,
+      platform: Theme.of(context).platform,
       lensBounds: envelope == null ? null : -envelope.topLeft & lensSize!,
       boundedEnvelope: boundedEnvelope,
       preparedShader: preparedShader,
@@ -472,6 +477,7 @@ class LiquidGlassSurface extends StatelessWidget {
                 brightness: brightness,
                 intensity: intensity * materialOpacity,
                 highContrast: highContrast,
+                ios: Theme.of(context).platform == TargetPlatform.iOS,
               ),
             ),
           )
@@ -842,13 +848,16 @@ class _LiquidGlassRefractiveLensState extends State<LiquidGlassRefractiveLens> {
     ui.FragmentShader? shader;
     try {
       shader = program.fragmentShader();
+      // iOS native glass keeps its rim colour-neutral; drop the spectral
+      // fringe on the navigation selection lens only.
+      final ios = defaultTargetPlatform == TargetPlatform.iOS;
       // Most optical parameters are fixed. Bounds, rim strength and interior
       // curvature follow the same growth animation at scene composition.
       shader
         ..setFloat(6, 0.23)
         ..setFloat(7, 0.025)
         ..setFloat(8, 0.86)
-        ..setFloat(9, 0.035)
+        ..setFloat(9, ios ? 0 : 0.035)
         ..setFloat(10, 0.5)
         ..setFloat(11, 0.5)
         ..setFloat(12, 0.5)
@@ -1256,6 +1265,7 @@ class _LiquidGlassBackdrop extends StatefulWidget {
     required this.intensity,
     required this.highContrast,
     required this.effectsEnabled,
+    required this.platform,
     this.lensBounds,
     this.boundedEnvelope = false,
     this.preparedShader,
@@ -1272,6 +1282,7 @@ class _LiquidGlassBackdrop extends StatefulWidget {
   final double intensity;
   final bool highContrast;
   final bool effectsEnabled;
+  final TargetPlatform platform;
   final Rect? lensBounds;
   final bool boundedEnvelope;
   final ui.FragmentShader? preparedShader;
@@ -1490,6 +1501,7 @@ class _LiquidGlassBackdropState extends State<_LiquidGlassBackdrop> {
           highContrast: widget.highContrast,
           useShapeMask: shapeMask,
           useBottomEdgeShader: bottom,
+          platform: widget.platform,
         );
         return ui.ImageFilter.shader(shader);
       }
@@ -2250,6 +2262,7 @@ class _LiquidGlassShadowPainter extends CustomPainter {
     required this.brightness,
     required this.intensity,
     required this.highContrast,
+    this.ios = false,
   });
 
   final BorderRadiusGeometry borderRadius;
@@ -2257,6 +2270,10 @@ class _LiquidGlassShadowPainter extends CustomPainter {
   final Brightness brightness;
   final double intensity;
   final bool highContrast;
+
+  /// iOS glass floats on a soft, low-contrast shadow; the Android-style
+  /// recreation uses a tighter, darker contact shadow.
+  final bool ios;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -2267,19 +2284,18 @@ class _LiquidGlassShadowPainter extends CustomPainter {
     final shape = borderRadius.resolve(textDirection).toRRect(bounds);
     final contrastBoost = highContrast ? 1.15 : 1.0;
     final dark = brightness == Brightness.dark;
+    final ambientBase = ios ? (dark ? 0.09 : 0.07) : (dark ? 0.12 : 0.09);
+    final contactBase = ios ? (dark ? 0.14 : 0.1) : (dark ? 0.19 : 0.13);
     // A broad ambient shadow separates the sheet from busy artwork.
     canvas.drawRRect(
       shape.shift(const Offset(0, 4)),
       Paint()
         ..color = Colors.black.withValues(
-          alpha: ((dark ? 0.12 : 0.09) * intensity * contrastBoost).clamp(
-            0.0,
-            0.18,
-          ),
+          alpha: (ambientBase * intensity * contrastBoost).clamp(0.0, 0.18),
         )
         // Android's 24dp BlurMaskFilter maps closely to a 14dp Gaussian sigma.
         // BlurStyle.outer performs the same center cut-out used by backdrop.
-        ..maskFilter = const MaskFilter.blur(BlurStyle.outer, 14),
+        ..maskFilter = MaskFilter.blur(BlurStyle.outer, ios ? 18 : 14),
     );
     // A compact contact shadow is the missing depth cue when an ancestor clips
     // most of the ambient halo (for example, the mobile bottom shell).
@@ -2287,12 +2303,9 @@ class _LiquidGlassShadowPainter extends CustomPainter {
       shape.shift(const Offset(0, 1.4)),
       Paint()
         ..color = Colors.black.withValues(
-          alpha: ((dark ? 0.19 : 0.13) * intensity * contrastBoost).clamp(
-            0.0,
-            0.28,
-          ),
+          alpha: (contactBase * intensity * contrastBoost).clamp(0.0, 0.28),
         )
-        ..maskFilter = const MaskFilter.blur(BlurStyle.outer, 3.4),
+        ..maskFilter = MaskFilter.blur(BlurStyle.outer, ios ? 5 : 3.4),
     );
   }
 
@@ -2302,7 +2315,8 @@ class _LiquidGlassShadowPainter extends CustomPainter {
       oldDelegate.textDirection != textDirection ||
       oldDelegate.brightness != brightness ||
       oldDelegate.intensity != intensity ||
-      oldDelegate.highContrast != highContrast;
+      oldDelegate.highContrast != highContrast ||
+      oldDelegate.ios != ios;
 }
 
 void _configureGlassMaterial(
@@ -2315,7 +2329,9 @@ void _configureGlassMaterial(
   required bool highContrast,
   required bool useShapeMask,
   bool useBottomEdgeShader = false,
+  TargetPlatform platform = TargetPlatform.android,
 }) {
+  final ios = platform == TargetPlatform.iOS;
   final surfaceOriginPx = surfaceBoundsPx.topLeft;
   final surfaceSizePx = surfaceBoundsPx.size;
   final opticalDimension = surfaceSizePx.shortestSide / devicePixelRatio;
@@ -2325,13 +2341,18 @@ void _configureGlassMaterial(
   // A shallow 8dp band only reads as a blurred outline on a 56-72dp
   // capsule. Keep a visibly convex shoulder while reserving a broad,
   // calm centre so bright cover art cannot turn the whole sheet milky.
+  // iOS native glass lenses a little harder at the rim; widen the band and
+  // the displacement only there, leaving the calm centre untouched.
   final refractionHeight = embedded
       ? 8.0 * opticalStrength
       : (opticalDimension * (highContrast ? 0.28 : 0.25)).clamp(12.0, 18.0) *
-            opticalStrength;
+            opticalStrength *
+            (ios ? 1.28 : 1.0);
   final refractionAmount = embedded
       ? 6.0 * opticalStrength
-      : (opticalDimension * 0.34).clamp(16.0, 24.0) * opticalStrength;
+      : (opticalDimension * 0.34).clamp(16.0, 24.0) *
+            opticalStrength *
+            (ios ? 1.34 : 1.0);
   double radiusRatio(Radius radius) =>
       (math.min(radius.x, radius.y) / minimumDimension).clamp(0.0, 0.5);
   final saturation = (1 + 0.3 * intensity).clamp(1.0, 1.44);
@@ -2358,10 +2379,11 @@ void _configureGlassMaterial(
     // The reference shader treats depth as a real on/off term (1.0).
     // Keep it slightly below that maximum so stretched Flutter pills
     // bulge without pulling their end caps into a fisheye.
-    ..setFloat(8, embedded ? 0 : (highContrast ? 0.92 : 0.82))
-    // Dispersion stays deliberately restrained: the edge should inherit
-    // the artwork hue, not turn into a detached rainbow fringe.
-    ..setFloat(9, embedded ? 0 : 0.055)
+    ..setFloat(8, embedded ? 0 : (ios || highContrast ? 0.9 : 0.82))
+    // iOS glass has a clean, colour-neutral rim; the Android-style spectral
+    // fringe is what makes this read as "not iPhone". Dispersion stays off on
+    // iOS and deliberately restrained elsewhere.
+    ..setFloat(9, embedded || ios ? 0 : 0.055)
     ..setFloat(10, radiusRatio(borderRadius.topLeft))
     ..setFloat(11, radiusRatio(borderRadius.topRight))
     ..setFloat(12, radiusRatio(borderRadius.bottomRight))
