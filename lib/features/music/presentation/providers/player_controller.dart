@@ -80,6 +80,7 @@ class PlayerController extends AsyncNotifier<PlayerSnapshot> {
   bool _explicitlyStopped = false;
   bool _playWhenReady = false;
   bool _userPaused = false;
+  bool _nativePlaybackInterrupted = false;
   bool _awaitingPlayback = false;
   bool _nativeLoadIntentObserved = false;
   bool _resumeNeedsReload = false;
@@ -413,7 +414,15 @@ class PlayerController extends AsyncNotifier<PlayerSnapshot> {
       if (queueIndexChanged) {
         unawaited(_maybeExtendRecommendationQueue());
       }
-      if (!recovering && playbackWasRequested) {
+      final naturalCompletion =
+          !recovering &&
+          !playbackWasRequested &&
+          decorated.status == PlayerStatus.completed &&
+          !_userPaused &&
+          !_explicitlyStopped &&
+          !_nativePlaybackInterrupted &&
+          _canContinueAfterCompletion;
+      if ((!recovering && playbackWasRequested) || naturalCompletion) {
         _maybeHandleCompletion(decorated);
       }
     });
@@ -941,6 +950,7 @@ class PlayerController extends AsyncNotifier<PlayerSnapshot> {
   void _requestPlayback() {
     _cancelPlaybackRecoveryTimer();
     _userPaused = false;
+    _nativePlaybackInterrupted = false;
     _resumeNeedsReload = false;
     _resumePlaybackPosition = null;
     _playWhenReady = true;
@@ -1058,6 +1068,11 @@ class PlayerController extends AsyncNotifier<PlayerSnapshot> {
           ref.read(playerServiceProvider).currentSnapshot.playWhenReady ==
               false;
       if (!_awaitingPlayback || nativePause) {
+        if (nativePause) {
+          // OS/headset/native transport pause: do not auto-advance on a later
+          // terminal snapshot. Cleared on the next explicit play request.
+          _nativePlaybackInterrupted = true;
+        }
         if (_awaitingPlayback) _cancelPendingPlaybackForPause();
         _resetQueueNavigation();
         _remotePrefetch.invalidate();
