@@ -267,6 +267,9 @@ class MiniPlayer extends ConsumerWidget {
         ],
       ),
     );
+    final controlForeground =
+        liquidGlassForeground ??
+        AppColors.playbackControlForegroundFor(context);
     final primaryControl = SizedBox.square(
       dimension: playControlSize,
       child: IconButton(
@@ -274,13 +277,9 @@ class MiniPlayer extends ConsumerWidget {
         tooltip: isPlaying ? strings.pause : strings.play,
         style: IconButton.styleFrom(
           backgroundColor: Colors.transparent,
-          foregroundColor:
-              liquidGlassForeground ??
-              AppColors.playbackControlForegroundFor(context),
+          foregroundColor: controlForeground,
           disabledBackgroundColor: Colors.transparent,
-          disabledForegroundColor: (liquidGlassForeground ??
-                  AppColors.playbackControlForegroundFor(context))
-              .withValues(alpha: 0.62),
+          disabledForegroundColor: controlForeground.withValues(alpha: 0.62),
           shape: const CircleBorder(),
         ),
         iconSize: playIconSize,
