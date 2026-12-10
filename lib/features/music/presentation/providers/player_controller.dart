@@ -413,7 +413,11 @@ class PlayerController extends AsyncNotifier<PlayerSnapshot> {
       if (queueIndexChanged) {
         unawaited(_maybeExtendRecommendationQueue());
       }
-      if (!recovering && playbackWasRequested) {
+      final terminalCompletion =
+          decorated.status == PlayerStatus.completed ||
+          decorated.status == PlayerStatus.stopped ||
+          decorated.status == PlayerStatus.failed;
+      if (!recovering && (playbackWasRequested || terminalCompletion)) {
         _maybeHandleCompletion(decorated);
       }
     });
@@ -4044,6 +4048,7 @@ class PlayerController extends AsyncNotifier<PlayerSnapshot> {
     }
     _explicitlyStopped = false;
     _requestPlayback();
+    await _syncNativePlaybackOptions();
     state = AsyncData(snapshot.copyWith(playWhenReady: true));
     await ref.read(playerServiceProvider).resume();
     unawaited(_warmUpcomingRemoteTracks(_playRequestId));
@@ -5058,23 +5063,22 @@ class PlayerController extends AsyncNotifier<PlayerSnapshot> {
     final completionTrackId = snapshot.trackId!;
     final completionQueueEntryId = snapshot.queueEntryId?.trim();
     final completionSourceUrl = snapshot.sourceUrl?.trim();
+    // Validate synchronously: the listener just published this terminal
+    // snapshot, so a stale/out-of-order completion cannot slip through before
+    // the microtask runs.
+    if (!_isCurrentTerminalOccurrence(
+      navigationGeneration: completionNavigationGeneration,
+      queueIndex: completionQueueIndex,
+      trackId: completionTrackId,
+      queueEntryId: completionQueueEntryId,
+      sourceUrl: completionSourceUrl,
+    )) {
+      return;
+    }
     final completionToken = Object();
     _completionToken = completionToken;
     Future<void>(() async {
       try {
-        // A native/crossfade handoff may publish the successor after the
-        // outgoing backend has already queued its terminal snapshot. Never let
-        // that stale completion advance from the newly selected item or reopen
-        // it from position zero.
-        if (!_isCurrentTerminalOccurrence(
-          navigationGeneration: completionNavigationGeneration,
-          queueIndex: completionQueueIndex,
-          trackId: completionTrackId,
-          queueEntryId: completionQueueEntryId,
-          sourceUrl: completionSourceUrl,
-        )) {
-          return;
-        }
         await playNext(automatic: true);
       } finally {
         if (identical(_completionToken, completionToken)) {
