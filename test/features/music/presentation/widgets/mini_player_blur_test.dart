@@ -680,7 +680,7 @@ void main() {
   }
 
   testWidgets(
-    'light liquid glass mini-player uses pure black metadata and time',
+    'light liquid glass mini-player uses pure black metadata, time and glyphs',
     (tester) async {
       _configureView(tester, const Size(360, 200));
       await tester.pumpWidget(
@@ -696,13 +696,65 @@ void main() {
       );
       final artist = tester.widget<Text>(find.text('BStream Music'));
       final position = tester.widget<Text>(find.text('0:00'));
+      final play = tester.widget<IconButton>(
+        find.byKey(const ValueKey('mini-player-primary-control')),
+      );
 
       expect(title.style?.color, Colors.black);
       expect(artist.style?.color, Colors.black);
       expect(position.style?.color, Colors.black);
+      expect(
+        play.style?.foregroundColor?.resolve(<WidgetState>{}),
+        Colors.black,
+      );
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('light liquid glass transport and volume glyphs are black', (
+    tester,
+  ) async {
+    _configureView(tester, const Size(1280, 200));
+    await tester.pumpWidget(
+      _miniPlayerHarness(
+        platform: TargetPlatform.windows,
+        backgroundMode: MiniPlayerBackgroundMode.liquidGlass,
+      ),
+    );
+    await tester.pump();
+
+    final play = tester.widget<IconButton>(
+      find.byKey(const ValueKey('mini-player-primary-control')),
+    );
+    expect(
+      play.style?.foregroundColor?.resolve(const <WidgetState>{}),
+      Colors.black,
+    );
+    for (final key in const [
+      'mini-player-previous-control',
+      'mini-player-next-control',
+      'mini-player-shuffle-control',
+      'mini-player-repeat-control',
+      'mini-player-lyrics-control',
+      'mini-player-queue-control',
+    ]) {
+      final button = tester.widget<IconButton>(
+        find.descendant(
+          of: find.byKey(ValueKey(key)),
+          matching: find.byType(IconButton),
+        ),
+      );
+      expect(button.color, Colors.black, reason: key);
+    }
+    final volume = tester.widget<Icon>(
+      find.descendant(
+        of: find.byKey(const ValueKey('mini-player-volume-control')),
+        matching: find.byType(Icon),
+      ),
+    );
+    expect(volume.color, Colors.black);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('mini-player keeps themed text outside light liquid glass', (
     tester,

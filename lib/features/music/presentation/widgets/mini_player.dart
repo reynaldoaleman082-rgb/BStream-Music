@@ -167,7 +167,9 @@ class MiniPlayer extends ConsumerWidget {
         : 35.0;
     final minimumHeight = miniPlayerHeightFor(context);
     final isDark = theme.brightness == Brightness.dark;
-    final liquidLightTextColor = backgroundMode.isLiquidGlass && !isDark
+    // Keep labels, time and transport glyphs on one neutral foreground over
+    // clear iOS glass; accent-tinted icons read as a different ink there.
+    final liquidGlassForeground = backgroundMode.isLiquidGlass && !isDark
         ? Colors.black
         : null;
     final capsule = mode == MiniPlayerMode.capsule;
@@ -232,7 +234,7 @@ class MiniPlayer extends ConsumerWidget {
                         ? FontWeight.w900
                         : FontWeight.w800,
                     color:
-                        liquidLightTextColor ??
+                        liquidGlassForeground ??
                         AppColors.playbackTitleFor(context),
                     shadows: isDark
                         ? const [
@@ -249,7 +251,7 @@ class MiniPlayer extends ConsumerWidget {
                   style: TextStyle(
                     fontSize: windowsLayout ? 13 : null,
                     color: compactErrorText == null
-                        ? liquidLightTextColor ??
+                        ? liquidGlassForeground ??
                               AppColors.contentSubtitleFor(context)
                         : theme.colorScheme.error,
                     shadows: compactErrorText == null && isDark
@@ -272,11 +274,13 @@ class MiniPlayer extends ConsumerWidget {
         tooltip: isPlaying ? strings.pause : strings.play,
         style: IconButton.styleFrom(
           backgroundColor: Colors.transparent,
-          foregroundColor: AppColors.playbackControlForegroundFor(context),
+          foregroundColor:
+              liquidGlassForeground ??
+              AppColors.playbackControlForegroundFor(context),
           disabledBackgroundColor: Colors.transparent,
-          disabledForegroundColor: AppColors.playbackControlForegroundFor(
-            context,
-          ).withValues(alpha: 0.62),
+          disabledForegroundColor: (liquidGlassForeground ??
+                  AppColors.playbackControlForegroundFor(context))
+              .withValues(alpha: 0.62),
           shape: const CircleBorder(),
         ),
         iconSize: playIconSize,
@@ -298,6 +302,7 @@ class MiniPlayer extends ConsumerWidget {
       icon: Icons.skip_previous_rounded,
       dimension: 48,
       iconSize: compactMobile ? 28 : 30,
+      defaultColor: liquidGlassForeground,
       onPressed: () =>
           ref.read(playerControllerProvider.notifier).playPrevious(),
     );
@@ -307,6 +312,7 @@ class MiniPlayer extends ConsumerWidget {
       icon: Icons.skip_next_rounded,
       dimension: 48,
       iconSize: compactMobile ? 28 : 30,
+      defaultColor: liquidGlassForeground,
       onPressed: () => ref.read(playerControllerProvider.notifier).playNext(),
     );
     final desktopShuffle = _MiniTransportButton(
@@ -316,6 +322,7 @@ class MiniPlayer extends ConsumerWidget {
           : strings.activateShuffle,
       icon: Icons.shuffle_rounded,
       iconSize: 26,
+      defaultColor: liquidGlassForeground,
       color: presentation.shuffleEnabled
           ? AppColors.downloadAccentFor(context)
           : null,
@@ -333,6 +340,7 @@ class MiniPlayer extends ConsumerWidget {
           ? Icons.repeat_one_rounded
           : Icons.repeat_rounded,
       iconSize: 26,
+      defaultColor: liquidGlassForeground,
       color: presentation.repeatMode == PlaybackRepeatMode.off
           ? null
           : AppColors.downloadAccentFor(context),
@@ -343,18 +351,21 @@ class MiniPlayer extends ConsumerWidget {
       key: const ValueKey('mini-player-volume-control'),
       volume: presentation.volume,
       tooltip: strings.volume,
+      defaultColor: liquidGlassForeground,
     );
     final desktopLyrics = _MiniTransportButton(
       key: const ValueKey('mini-player-lyrics-control'),
       tooltip: strings.lyrics,
       icon: Icons.lyrics_rounded,
       customIcon: const PlayerLyricsIcon(),
+      defaultColor: liquidGlassForeground,
       onPressed: onOpenLyrics,
     );
     final desktopQueue = _MiniTransportButton(
       key: const ValueKey('mini-player-queue-control'),
       tooltip: strings.playbackQueue,
       icon: Icons.format_list_bulleted_rounded,
+      defaultColor: liquidGlassForeground,
       onPressed: () => showDesktopPlaybackQueue(context),
     );
     final swipeEnabled =
@@ -586,7 +597,7 @@ class MiniPlayer extends ConsumerWidget {
                                                         child: _MiniProgress(
                                                           interactive: true,
                                                           textColor:
-                                                              liquidLightTextColor,
+                                                              liquidGlassForeground,
                                                           key: ValueKey(
                                                             'mini-player-progress',
                                                           ),
@@ -654,7 +665,7 @@ class MiniPlayer extends ConsumerWidget {
                                         SizedBox(
                                           width: 42,
                                           child: _MiniPositionText(
-                                            color: liquidLightTextColor,
+                                            color: liquidGlassForeground,
                                           ),
                                         ),
                                       primaryControl,
@@ -681,7 +692,7 @@ class MiniPlayer extends ConsumerWidget {
                                     SizedBox(
                                       width: 54,
                                       child: _MiniPositionText(
-                                        color: liquidLightTextColor,
+                                        color: liquidGlassForeground,
                                       ),
                                     ),
                                     const SizedBox(width: 12),
@@ -1003,6 +1014,7 @@ class _MiniTransportButton extends StatelessWidget {
     this.dimension = 48,
     this.iconSize,
     this.color,
+    this.defaultColor,
     this.customIcon,
     super.key,
   });
@@ -1013,6 +1025,7 @@ class _MiniTransportButton extends StatelessWidget {
   final double dimension;
   final double? iconSize;
   final Color? color;
+  final Color? defaultColor;
   final Widget? customIcon;
 
   @override
@@ -1022,7 +1035,10 @@ class _MiniTransportButton extends StatelessWidget {
       child: IconButton(
         tooltip: tooltip,
         icon: customIcon ?? Icon(icon),
-        color: color ?? AppColors.playbackControlForegroundFor(context),
+        color:
+            color ??
+            defaultColor ??
+            AppColors.playbackControlForegroundFor(context),
         iconSize: iconSize,
         padding: EdgeInsets.zero,
         constraints: BoxConstraints.tightFor(
@@ -1039,11 +1055,13 @@ class _MiniVolumeControl extends ConsumerWidget {
   const _MiniVolumeControl({
     required this.volume,
     required this.tooltip,
+    this.defaultColor,
     super.key,
   });
 
   final double volume;
   final String tooltip;
+  final Color? defaultColor;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1084,7 +1102,9 @@ class _MiniVolumeControl extends ConsumerWidget {
               Icon(
                 _miniVolumeIcon(normalizedVolume),
                 size: 22 * appVolumeIconScale,
-                color: AppColors.playbackControlForegroundFor(context),
+                color:
+                    defaultColor ??
+                    AppColors.playbackControlForegroundFor(context),
               ),
               const SizedBox(width: 6),
               Expanded(
