@@ -413,14 +413,7 @@ class PlayerController extends AsyncNotifier<PlayerSnapshot> {
       if (queueIndexChanged) {
         unawaited(_maybeExtendRecommendationQueue());
       }
-      final naturalCompletion =
-          !recovering &&
-          !playbackWasRequested &&
-          decorated.status == PlayerStatus.completed &&
-          !_userPaused &&
-          !_explicitlyStopped &&
-          _canContinueAfterCompletion;
-      if ((!recovering && playbackWasRequested) || naturalCompletion) {
+      if (!recovering && playbackWasRequested) {
         _maybeHandleCompletion(decorated);
       }
     });
