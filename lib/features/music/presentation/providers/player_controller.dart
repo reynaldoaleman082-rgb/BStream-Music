@@ -1068,11 +1068,9 @@ class PlayerController extends AsyncNotifier<PlayerSnapshot> {
           ref.read(playerServiceProvider).currentSnapshot.playWhenReady ==
               false;
       if (!_awaitingPlayback || nativePause) {
-        if (nativePause) {
-          // OS/headset/native transport pause: do not auto-advance on a later
-          // terminal snapshot. Cleared on the next explicit play request.
-          _nativePlaybackInterrupted = true;
-        }
+        // Any pause/interruption (native or observed) means the next terminal
+        // snapshot is not a natural end-of-track continuation.
+        _nativePlaybackInterrupted = true;
         if (_awaitingPlayback) _cancelPendingPlaybackForPause();
         _resetQueueNavigation();
         _remotePrefetch.invalidate();
